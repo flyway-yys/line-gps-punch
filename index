@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>員工 GPS 打卡系統</title>
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    html, body { margin: 0; padding: 0; width: 100%; min-height: 100vh; background-color: #f0f2f5; color: #222; }
+    .container { padding: 16px; width: 100%; max-width: 480px; margin: 0 auto; }
+    .card { background: #fff; border-radius: 18px; padding: 22px 18px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+    .header { text-align: center; border-bottom: 2px solid #f0f2f5; padding-bottom: 14px; margin-bottom: 16px; }
+    .header h2 { margin: 0 0 8px 0; font-size: 22px; color: #111; }
+    .emp-badge { display: inline-block; background: #e3f2fd; color: #0d47a1; font-weight: bold; padding: 6px 14px; border-radius: 20px; font-size: 16px; }
+    .status-box { padding: 14px; border-radius: 14px; margin-bottom: 18px; font-size: 15px; line-height: 1.5; }
+    .status-loading { background: #fff8e1; border: 1.5px solid #ffd54f; color: #795548; }
+    .status-ok { background: #e8f5e9; border: 1.5px solid #81c784; color: #1b5e20; }
+    .status-error { background: #ffebee; border: 1.5px solid #e57373; color: #b71c1c; }
+    .distance-highlight { font-size: 19px; font-weight: bold; display: block; margin: 4px 0; }
+    .btn-refresh { width: 100%; padding: 11px; margin-top: 10px; background: #fff; border: 1.5px solid currentColor; border-radius: 10px; font-size: 15px; font-weight: bold; cursor: pointer; }
+    .btn-group { display: flex; flex-direction: column; gap: 12px; }
+    .btn-punch { width: 100%; padding: 16px; border: none; border-radius: 14px; font-size: 19px; font-weight: bold; color: #fff; cursor: pointer; box-shadow: 0 3px 8px rgba(0,0,0,0.15); }
+    .btn-punch:disabled { background: #bdbdbd !important; box-shadow: none; cursor: not-allowed; opacity: 0.75; }
+    .btn-general { background: #06c755; }
+    .btn-in { background: #1976d2; }
+    .btn-out { background: #f57c00; }
+    .coords-footer { text-align: center; font-size: 13px; color: #666; margin-top: 14px; word-break: break-all; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="card">
+    <div class="header">
+      <h2>📍 行動 GPS 打卡系統</h2>
+      <div id="empDisplay" class="emp-badge">正在驗證身分...</div>
+    </div>
+
+    <div id="statusBox" class="status-box status-loading">
+      🛰️ 正在取得手機 GPS 衛星定位...
+    </div>
+
+    <div class="btn-group">
+      <button id="btnGeneral" class="btn-punch btn-general" disabled onclick="submitPunch('打卡')">✅ 打卡</button>
+      <button id="btnIn" class="btn-punch btn-in" disabled onclick="submitPunch('打卡上班')">☀️ 打卡上班</button>
+      <button id="btnOut" class="btn-punch btn-out" disabled onclick="submitPunch('打卡下班')">🌙 打卡下班</button>
+    </div>
+
+    <div id="coordsFooter" class="coords-footer">GPS 座標：偵測中...</div>
+  </div>
+</div>
+
+<script>
+  // ================= 請修改以下 5 個設定參數 =================
+  const LIFF_ID = '2013209635-TO36d46V';
+  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbxhs3db2eOKNBN6odDjFWvwhVTCknIGSXSlhRCF4sJGsjt8HPVCzcIQhEuXV_nhuBVn/exec';
+  const OFFICE_LAT = 22.81328591738182;          // 公司緯度
+  const OFFICE_LNG = 120.24899770324461;         // 公司經度
+  const MAX_DIST = 150;                // 允許打卡距離（公尺）
+  // ========================================================
+
+  let currentUser = { userId: '', displayName: '', empTitle: '' };
+  let currentCoords = { lat: null, lng: null, distance: null };
+  let isEmployeeActive = false;
+  let isProfileLoaded = false;
+  let isGpsValid = false;
+
+  window.onload = function() {
+    locateGPS(true);
+    initLineProfile();
+  };
+
+  async function initLineProfile() {
+    const empBadge = document.getElementById('empDisplay');
+    try {
+      await liff.init({ liffId: LIFF_ID });
+      if (!liff.isLoggedIn()) {
+        if (liff.isInClient()) {
+          liff.login();
+        } else {
+          empBadge.innerText = '⚠️ 請用手機 LINE 開啟';
+          showError('請使用手機版 LINE App 開啟此打卡畫面。');
+        }
+        return;
+      }
+
+      const profile = await liff.getProfile();
+      currentUser.userId = profile.userId;
+      currentUser.displayName = profile.displayName;
+      empBadge.innerText = `👤 ${profile.displayName}`;
+
+      // 透過 fetch 向 GAS 查詢員工工號與在職狀態
+      const res = await fetch(`${GAS_API_URL}?action=getEmp&userId=${encodeURIComponent(profile.userId)}&name=${encodeURIComponent(profile.displayName)}`);
+      const info = await res.json();
+
+      currentUser.empTitle = info.empTitle;
+      isEmployeeActive = (info.status === 'Y');
+      isProfileLoaded = true;
+      empBadge.innerText = `👤 ${info.empTitle}`;
+
+      if (!isEmployeeActive) {
+        showError('您的帳號目前非在職狀態（是否在職 ≠ Y），無法打卡。');
+      } else {
+        updateButtonState();
+      }
+    } catch (err) {
+      empBadge.innerText = '❌ 身分讀取失敗';
+      showError('讀取失敗：' + err.message);
+    }
+  }
+
+  function locateGPS(highAccuracy) {
+    isGpsValid = false;
+    updateButtonState();
+    const statusBox = document.getElementById('statusBox');
+    statusBox.className = 'status-box status-loading';
+    statusBox.innerHTML = '🛰️ 正在抓取手機最新 GPS 定位...';
+
+    navigator.geolocation.getCurrentPosition(
+      function(pos) {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const acc = Math.round(pos.coords.accuracy);
+        const dist = Math.round(calcDistance(OFFICE_LAT, OFFICE_LNG, lat, lng));
+
+        currentCoords = { lat, lng, distance: dist };
+        document.getElementById('coordsFooter').innerText = `目前座標：${lat.toFixed(6)}, ${lng.toFixed(6)} (誤差 ±${acc}m)`;
+
+        if (dist <= MAX_DIST) {
+          isGpsValid = true;
+          statusBox.className = 'status-box status-ok';
+          statusBox.innerHTML = `
+            ✅ <strong>目前位置可正常打卡</strong>
+            <span class="distance-highlight">距離公司：${dist} 公尺（上限 ${MAX_DIST}m）</span>
+            請點擊下方按鈕完成打卡：
+            <button class="btn-refresh" onclick="locateGPS(true)">🔄 重新更新 GPS 資料</button>
+          `;
+        } else {
+          isGpsValid = false;
+          statusBox.className = 'status-box status-error';
+          statusBox.innerHTML = `
+            ❌ <strong>無法打卡（超出公司範圍）</strong>
+            <span class="distance-highlight">目前距離公司：${dist} 公尺（上限 ${MAX_DIST}m）</span>
+            若人已在公司但定位飄移，請點擊下方按鈕重新抓取：
+            <button class="btn-refresh" onclick="locateGPS(true)">🔄 更新 GPS 資料</button>
+          `;
+        }
+        updateButtonState();
+      },
+      function(err) {
+        showError(`定位失敗 (Code ${err.code})：請確認手機定位權限已開啟。`);
+      },
+      { enableHighAccuracy: highAccuracy, timeout: 10000, maximumAge: 0 }
+    );
+  }
+
+  function updateButtonState() {
+    const canPunch = (isProfileLoaded && isEmployeeActive && isGpsValid);
+    document.getElementById('btnGeneral').disabled = !canPunch;
+    document.getElementById('btnIn').disabled = !canPunch;
+    document.getElementById('btnOut').disabled = !canPunch;
+  }
+
+  async function submitPunch(punchType) {
+    document.getElementById('btnGeneral').disabled = true;
+    document.getElementById('btnIn').disabled = true;
+    document.getElementById('btnOut').disabled = true;
+
+    const statusBox = document.getElementById('statusBox');
+    statusBox.className = 'status-box status-loading';
+    statusBox.innerHTML = `⏳ 正在傳送「${punchType}」紀錄...`;
+
+    try {
+      const response = await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          source: 'liff_web',
+          userId: currentUser.userId,
+          displayName: currentUser.displayName,
+          punchType: punchType,
+          lat: currentCoords.lat,
+          lng: currentCoords.lng,
+          distance: currentCoords.distance
+        })
+      });
+
+      const res = await response.json();
+      if (res.success) {
+        alert(`✅ ${punchType}成功！\n打卡人：${res.empTitle}\n時間：${res.timeStr}\n距離：${res.distance} 公尺`);
+        if (liff.isInClient()) liff.closeWindow();
+      } else {
+        showError(res.message);
+      }
+    } catch (err) {
+      showError('傳送失敗：' + err.message);
+    }
+  }
+
+  function showError(htmlMsg) {
+    const statusBox = document.getElementById('statusBox');
+    statusBox.className = 'status-box status-error';
+    statusBox.innerHTML = `❌ ${htmlMsg}<button class="btn-refresh" onclick="locateGPS(true)">🔄 更新 GPS 資料</button>`;
+  }
+
+  function calcDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371e3;
+    const rad = Math.PI / 180;
+    const dLat = (lat2 - lat1) * rad;
+    const dLon = (lon2 - lon1) * rad;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(lat1 * rad) * Math.cos(lat2 * rad) *
+              Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+</script>
+</body>
+</html>

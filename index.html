@@ -17,11 +17,11 @@
     .top-title { font-size: 15px; font-weight: 700; color: #111827; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .emp-pill { background: #eff6ff; color: #1d4ed8; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 12px; white-space: nowrap; flex-shrink: 0; }
 
-    .main-wrap { padding: 14px 16px; max-width: 480px; margin: 0 auto; }
+    .main-wrap { padding: 14px 16px 24px 16px; max-width: 480px; margin: 0 auto; }
 
     /* 仿 mOA 首次/末次打卡白卡 */
-    .punch-summary-card { background: #fff; border-radius: 12px; padding: 4px 18px; box-shadow: 0 1px 4px rgba(0,0,0,0.05); margin-bottom: 18px; }
-    .summary-row { display: flex; justify-content: space-between; align-items: center; padding: 13px 0; }
+    .punch-summary-card { background: #fff; border-radius: 12px; padding: 2px 18px; box-shadow: 0 1px 4px rgba(0,0,0,0.05); margin-bottom: 16px; }
+    .summary-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; }
     .summary-row:first-child { border-bottom: 1px solid #93c5fd; }
     .summary-left { display: flex; align-items: center; gap: 14px; }
     .clock-icon { width: 28px; height: 28px; border-radius: 50%; background: #5c7cfa; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; flex-shrink: 0; }
@@ -31,33 +31,34 @@
     .summary-time.empty { color: #cbd5e1; font-weight: 500; }
 
     /* 中央日期與超大電子鐘 */
-    .clock-section { padding: 4px 6px 14px 6px; }
-    .date-week-row { display: flex; justify-content: space-between; align-items: center; font-size: 20px; font-weight: 500; color: #1f2937; margin-bottom: 6px; }
-    .big-clock { text-align: center; font-size: 56px; font-weight: 500; color: #111827; letter-spacing: 2px; line-height: 1.15; margin: 4px 0 8px 0; font-variant-numeric: tabular-nums; }
+    .clock-section { padding: 2px 6px 14px 6px; border-bottom: 1px solid #e5e7eb; margin-bottom: 14px; }
+    .date-week-row { display: flex; justify-content: space-between; align-items: center; font-size: 20px; font-weight: 500; color: #1f2937; margin-bottom: 4px; }
+    .big-clock { text-align: center; font-size: 56px; font-weight: 500; color: #111827; letter-spacing: 2px; line-height: 1.15; margin: 4px 0 4px 0; font-variant-numeric: tabular-nums; }
     .big-clock-sec { font-size: 26px; color: #6b7280; font-weight: 400; margin-left: 3px; }
 
-    /* 狀態訊息區（仿截圖中段分隔線與置中狀態文字） */
-    .status-panel { border-top: 1px solid #e5e7eb; padding: 12px 10px; margin-bottom: 12px; text-align: center; font-size: 14px; line-height: 1.5; border-radius: 8px; }
-    .status-loading { color: #4b5563; background: transparent; }
-    .status-ok { color: #15803d; background: #f0fdf4; border: 1px solid #bbf7d0; }
-    .status-test { color: #c2410c; background: #fff7ed; border: 1px solid #fed7aa; }
-    .status-cooldown { color: #6b21a8; background: #faf5ff; border: 1px solid #e9d5ff; }
-    .status-error { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; }
-    .status-done { color: #0369a1; background: #f0f9ff; border: 1px solid #bae6fd; text-align: left; padding: 10px 14px; }
-
-    /* 仿 mOA 藍色主按鈕 + 三顆打卡按鈕 */
+    /* 固定位置的操作按鈕區（不會因下方訊息長度而上下跳動） */
+    .action-section { margin-bottom: 14px; }
     .btn-relocate { width: 100%; padding: 11px; background: #0284c7; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer; margin-bottom: 10px; box-shadow: 0 2px 4px rgba(2, 132, 199, 0.25); }
     .btn-relocate:active { background: #0369a1; transform: scale(0.99); }
 
     .btn-group { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .btn-punch { width: 100%; padding: 12px 4px; border: none; border-radius: 8px; font-size: 15px; font-weight: 700; color: #fff; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.12); }
+    .btn-punch { width: 100%; padding: 13px 4px; border: none; border-radius: 8px; font-size: 16px; font-weight: 700; color: #fff; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.12); }
     .btn-punch:active { transform: scale(0.98); }
     .btn-punch:disabled { background: #cbd5e1 !important; color: #64748b; box-shadow: none; cursor: not-allowed; }
     .btn-general { background: #10b981; }
     .btn-in { background: #2563eb; }
     .btn-out { background: #f59e0b; }
 
-    .coords-footer { text-align: center; font-size: 11px; color: #9ca3af; margin-top: 10px; }
+    /* 下方狀態與打卡結果訊息區 */
+    .status-panel { padding: 12px 14px; text-align: center; font-size: 14px; line-height: 1.55; border-radius: 10px; margin-bottom: 10px; }
+    .status-loading { color: #4b5563; background: #e5e7eb; }
+    .status-ok { color: #15803d; background: #f0fdf4; border: 1px solid #bbf7d0; }
+    .status-test { color: #c2410c; background: #fff7ed; border: 1px solid #fed7aa; }
+    .status-cooldown { color: #6b21a8; background: #faf5ff; border: 1px solid #e9d5ff; }
+    .status-error { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; }
+    .status-done { color: #0369a1; background: #f0f9ff; border: 1px solid #bae6fd; text-align: left; }
+
+    .coords-footer { text-align: center; font-size: 11px; color: #9ca3af; }
   </style>
 </head>
 <body>
@@ -104,19 +105,20 @@
       </div>
     </div>
 
-    <!-- 定位與打卡狀態訊息區 -->
-    <div id="statusBox" class="status-panel status-loading">
-      正在定位，請稍後...
+    <!-- 固定位置的操作按鈕區 -->
+    <div class="action-section">
+      <button class="btn-relocate" onclick="locateGPS(true)">重新定位</button>
+
+      <div class="btn-group">
+        <button id="btnGeneral" class="btn-punch btn-general" disabled onclick="submitPunch('打卡')">✅ 打卡</button>
+        <button id="btnIn" class="btn-punch btn-in" disabled onclick="submitPunch('打卡上班')">☀️ 上班</button>
+        <button id="btnOut" class="btn-punch btn-out" disabled onclick="submitPunch('打卡下班')">🌙 下班</button>
+      </div>
     </div>
 
-    <!-- 仿 mOA 藍色重新定位按鈕 -->
-    <button class="btn-relocate" onclick="locateGPS(true)">重新定位</button>
-
-    <!-- 三顆打卡操作按鈕 -->
-    <div class="btn-group">
-      <button id="btnGeneral" class="btn-punch btn-general" disabled onclick="submitPunch('打卡')">✅ 打卡</button>
-      <button id="btnIn" class="btn-punch btn-in" disabled onclick="submitPunch('打卡上班')">☀️ 上班</button>
-      <button id="btnOut" class="btn-punch btn-out" disabled onclick="submitPunch('打卡下班')">🌙 下班</button>
+    <!-- 移至按鈕下方的狀態與明細訊息區 -->
+    <div id="statusBox" class="status-panel status-loading">
+      正在定位，請稍後...
     </div>
 
     <div id="coordsFooter" class="coords-footer">座標偵測中...</div>
@@ -137,7 +139,6 @@
   let cooldownEndTime = 0;
   let cooldownTimerId = null;
 
-  // 啟動即時大電子鐘（每秒跳動）
   function startLiveClock() {
     const weeks = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
     const tick = () => {

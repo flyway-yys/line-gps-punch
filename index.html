@@ -19,11 +19,13 @@
     .status-loading { background: #fff8e1; border: 1px solid #ffd54f; color: #795548; }
     .status-ok { background: #e8f5e9; border: 1px solid #81c784; color: #1b5e20; }
     .status-test { background: #fff3e0; border: 1.5px solid #ffb74d; color: #e65100; }
+    .status-cooldown { background: #f3e5f5; border: 1.5px solid #ba68c8; color: #6a1b9a; }
     .status-error { background: #ffebee; border: 1px solid #e57373; color: #b71c1c; }
     .status-done { background: #e3f2fd; border: 1.5px solid #42a5f5; color: #0d47a1; }
     
     .status-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .distance-highlight { font-size: 15px; font-weight: bold; margin: 2px 0; display: block; }
+    .cooldown-bar { margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(13, 71, 161, 0.25); font-size: 13px; font-weight: bold; color: #d84315; }
     .btn-refresh { padding: 6px 10px; background: #fff; border: 1px solid currentColor; border-radius: 8px; font-size: 12px; font-weight: bold; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
     .btn-refresh:active { opacity: 0.7; }
 
@@ -64,17 +66,19 @@
 <script>
   // ================= 只需填寫這 2 個連線鑰匙，其餘全自動從試算表「參數設定」讀取 =================
   const LIFF_ID = '2013209635-TO36d46V';
-  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbxhs3db2eOKNBN6odDjFWvwhVTCknIGSXSlhRCF4sJGsjt8HPVCzcIQhEuXV_nhuBVn/exec';
+  const GAS_API_URL = '貼上你的_GAS_網頁應用程式網址_https://script.google.com/macros/s/.../exec';
   // =========================================================================================
 
   let currentUser = { userId: '', displayName: '', empTitle: '' };
   let currentCoords = { lat: null, lng: null, accuracy: null, distance: null, locationName: '' };
-  let sysConfig = { companyName: 'GPS 行動打卡', locations: [], lockDistance: true };
+  let sysConfig = { companyName: 'GPS 行動打卡', locations: [], lockDistance: true, cooldownSec: 30 };
   
   let isEmployeeActive = false;
   let isInitLoaded = false;
   let isGpsReady = false;
   let isGpsAllowed = false;
+  let cooldownRemaining = 0;
+  let cooldownTimerId = null;
 
   window.onload = function() {
     locateGPS(true);
@@ -100,15 +104,13 @@
       currentUser.displayName = profile.displayName;
       empBadge.innerText = `👤 ${profile.displayName}`;
 
-      // 一次向 GAS 取得「員工資料」與「參數設定分頁」
+      // 一次向 GAS 取得「員工資料」、「參數設定」與「剩餘冷卻秒數」
       const res = await fetch(`${GAS_API_URL}?action=init&userId=${encodeURIComponent(profile.userId)}&name=${encodeURIComponent(profile.displayName)}`);
       const data = await res.json();
 
-      // 套用試算表參數設定
       sysConfig = data.config;
       document.getElementById('companyTitle').innerText = `📍 ${sysConfig.companyName}`;
 
-      // 套用員工資料
       const info = data.empInfo;
       currentUser.empTitle = info.empTitle;
       isEmployeeActive = (info.status === 'Y');
@@ -120,8 +122,10 @@
         return;
       }
 
-      // 若 GPS 已經先抓到了，立刻用試算表最新座標重算距離與 A0007 規則
-      if (isGpsReady) {
+      // 若開啟畫面時仍在冷卻期內，直接啟動倒數並鎖住按鈕
+      if (sysConfig.remainingCooldownSec && sysConfig.remainingCooldownSec > 0) {
+        startCooldownTimer(sysConfig.remainingCooldownSec, false);
+      } else if (isGpsReady) {
         evaluateLocationStatus();
       }
     } catch (err) {
@@ -135,9 +139,12 @@
     isGpsAllowed = false;
     updateButtonState();
 
-    const statusBox = document.getElementById('statusBox');
-    statusBox.className = 'status-box status-loading';
-    statusBox.innerHTML = '🛰️ 正在更新 GPS 定位...';
+    // 若目前不在冷卻倒數中，才將狀態框改為「正在更新 GPS 定位」
+    if (cooldownRemaining <= 0) {
+      const statusBox = document.getElementById('statusBox');
+      statusBox.className = 'status-box status-loading';
+      statusBox.innerHTML = '🛰️ 正在更新 GPS 定位...';
+    }
 
     navigator.geolocation.getCurrentPosition(
       function(pos) {
@@ -150,24 +157,24 @@
           `座標：${currentCoords.lat.toFixed(6)}, ${currentCoords.lng.toFixed(6)} (誤差 ±${currentCoords.accuracy}m)`;
 
         if (isInitLoaded) {
-          evaluateLocationStatus();
+          computeNearestLocation();
+          if (cooldownRemaining <= 0) {
+            evaluateLocationStatus();
+          }
         }
       },
       function(err) {
-        showError(`定位失敗 (Code ${err.code})：請確認手機定位權限已開啟。`);
+        if (cooldownRemaining <= 0) {
+          showError(`定位失敗 (Code ${err.code})：請確認手機定位權限已開啟。`);
+        }
       },
       { enableHighAccuracy: highAccuracy, timeout: 10000, maximumAge: 0 }
     );
   }
 
-  // 依據試算表「所有啟用據點」與「A0007 鎖距離開關」判斷狀態
-  function evaluateLocationStatus() {
-    if (!sysConfig.locations || sysConfig.locations.length === 0) {
-      showError('試算表「參數設定」尚未設定任何啟用的 GPS 座標。');
-      return;
-    }
-
-    // 找出距離最近的據點
+  // 計算最近據點與距離
+  function computeNearestLocation() {
+    if (!sysConfig.locations || sysConfig.locations.length === 0) return null;
     let nearest = null;
     sysConfig.locations.forEach(loc => {
       const d = Math.round(calcDistance(loc.lat, loc.lng, currentCoords.lat, currentCoords.lng));
@@ -175,9 +182,18 @@
         nearest = { name: loc.name, distance: d, maxDist: loc.maxDist };
       }
     });
-
     currentCoords.distance = nearest.distance;
     currentCoords.locationName = nearest.name;
+    return nearest;
+  }
+
+  // 依據據點距離與 A0007 規則顯示狀態（僅在冷卻倒數結束時呼叫）
+  function evaluateLocationStatus() {
+    const nearest = computeNearestLocation();
+    if (!nearest) {
+      showError('試算表「參數設定」尚未設定任何啟用的 GPS 座標。');
+      return;
+    }
 
     const statusBox = document.getElementById('statusBox');
     const inRange = (nearest.distance <= nearest.maxDist);
@@ -195,7 +211,6 @@
         </div>
       `;
     } else if (!sysConfig.lockDistance) {
-      // A0007 = N：測試模式，任何地方都可以打卡！
       isGpsAllowed = true;
       statusBox.className = 'status-box status-test';
       statusBox.innerHTML = `
@@ -208,7 +223,6 @@
         </div>
       `;
     } else {
-      // A0007 = Y：正式模式，超出距離鎖定按鈕
       isGpsAllowed = false;
       statusBox.className = 'status-box status-error';
       statusBox.innerHTML = `
@@ -224,8 +238,69 @@
     updateButtonState();
   }
 
+  // 啟動重複打卡防呆倒數計時器（isAfterPunch=true 代表剛打卡成功，保留成功明細並附加倒數列）
+  function startCooldownTimer(seconds, isAfterPunch) {
+    if (cooldownTimerId) clearInterval(cooldownTimerId);
+    cooldownRemaining = seconds;
+    updateButtonState();
+
+    const renderCountdown = () => {
+      const statusBox = document.getElementById('statusBox');
+      if (isAfterPunch) {
+        const cdEl = document.getElementById('cooldownText');
+        if (cdEl) {
+          cdEl.innerText = `⏳ 防重複打卡鎖定中，${cooldownRemaining} 秒後可再次打卡`;
+        }
+      } else {
+        statusBox.className = 'status-box status-cooldown';
+        statusBox.innerHTML = `
+          <div class="status-row">
+            <div>
+              ⏳ <strong>重複打卡限制中</strong>
+              <span class="distance-highlight">請等待 <span style="font-size:18px; color:#d84315;">${cooldownRemaining}</span> 秒後自動解鎖</span>
+            </div>
+            <button class="btn-refresh" onclick="locateGPS(true)">🔄 更新定位</button>
+          </div>
+        `;
+      }
+    };
+
+    renderCountdown();
+
+    cooldownTimerId = setInterval(() => {
+      cooldownRemaining--;
+      if (cooldownRemaining <= 0) {
+        clearInterval(cooldownTimerId);
+        cooldownTimerId = null;
+        cooldownRemaining = 0;
+
+        if (isAfterPunch) {
+          const cdEl = document.getElementById('cooldownText');
+          if (cdEl) {
+            cdEl.style.color = '#1b5e20';
+            cdEl.innerText = '✅ 冷卻結束，可進行下一筆打卡';
+          }
+          // 重新檢查 GPS 狀態並解鎖按鈕
+          if (isGpsReady) computeNearestLocation();
+          isGpsAllowed = true;
+          updateButtonState();
+        } else {
+          // 倒數結束，自動切換回正常 GPS 打卡狀態並解鎖按鈕
+          if (isGpsReady) {
+            evaluateLocationStatus();
+          } else {
+            locateGPS(true);
+          }
+        }
+      } else {
+        renderCountdown();
+      }
+    }, 1000);
+  }
+
   function updateButtonState() {
-    const canPunch = (isInitLoaded && isEmployeeActive && isGpsAllowed);
+    // 只要 cooldownRemaining > 0，按鈕一律強制鎖定
+    const canPunch = (isInitLoaded && isEmployeeActive && isGpsAllowed && cooldownRemaining <= 0);
     document.getElementById('btnGeneral').disabled = !canPunch;
     document.getElementById('btnIn').disabled = !canPunch;
     document.getElementById('btnOut').disabled = !canPunch;
@@ -268,7 +343,17 @@
           <div>• 打卡人：${res.empTitle}</div>
           <div>• 據點/距離：${res.locationName}（${res.distance} 公尺）</div>
           <div>• 時間：${res.timeStr}</div>
+          <div id="cooldownText" class="cooldown-bar"></div>
         `;
+        // 若有設定冷卻秒數（A0006 > 0），立即鎖住按鈕並開始倒數
+        if (res.cooldownSec && res.cooldownSec > 0) {
+          startCooldownTimer(res.cooldownSec, true);
+        } else {
+          updateButtonState();
+        }
+      } else if (res.waitSec && res.waitSec > 0) {
+        // 若後端回傳仍在冷卻中，直接啟動倒數鎖定
+        startCooldownTimer(res.waitSec, false);
       } else {
         showError(res.message);
       }

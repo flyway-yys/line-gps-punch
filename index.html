@@ -3,60 +3,116 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>員工 GPS 打卡系統</title>
+  <title>GPS打卡</title>
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <!-- 動態載入 config.js 並加上時間戳防止手機快取舊設定 -->
   <script>
     document.write('<script src="config.js?v=' + Date.now() + '"><\/script>');
   </script>
   <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    html, body { margin: 0; padding: 0; width: 100%; background-color: #f0f2f5; color: #222; }
-    .container { padding: 10px; width: 100%; max-width: 480px; margin: 0 auto; }
-    .card { background: #fff; border-radius: 14px; padding: 14px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    html, body { margin: 0; padding: 0; width: 100%; background-color: #f3f4f6; color: #222; }
     
-    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 12px; gap: 8px; }
-    .header h2 { margin: 0; font-size: 16px; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .emp-badge { background: #e3f2fd; color: #0d47a1; font-weight: bold; padding: 4px 10px; border-radius: 14px; font-size: 13px; white-space: nowrap; flex-shrink: 0; }
-    
-    .status-box { padding: 11px 12px; border-radius: 10px; margin-bottom: 12px; font-size: 14px; line-height: 1.45; }
-    .status-loading { background: #fff8e1; border: 1px solid #ffd54f; color: #795548; }
-    .status-ok { background: #e8f5e9; border: 1px solid #81c784; color: #1b5e20; }
-    .status-test { background: #fff3e0; border: 1.5px solid #ffb74d; color: #e65100; }
-    .status-cooldown { background: #f3e5f5; border: 1.5px solid #ba68c8; color: #6a1b9a; }
-    .status-error { background: #ffebee; border: 1px solid #e57373; color: #b71c1c; }
-    .status-done { background: #e3f2fd; border: 1.5px solid #42a5f5; color: #0d47a1; }
-    
-    .status-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .distance-highlight { font-size: 15px; font-weight: bold; margin: 2px 0; display: block; }
-    .cooldown-bar { margin-top: 8px; padding-top: 7px; border-top: 1px dashed rgba(13, 71, 161, 0.3); font-size: 13px; font-weight: bold; color: #d84315; }
-    .btn-refresh { padding: 6px 10px; background: #fff; border: 1px solid currentColor; border-radius: 8px; font-size: 12px; font-weight: bold; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
-    .btn-refresh:active { opacity: 0.7; }
+    /* 頂部公司與員工列 */
+    .top-bar { background: #fff; padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e5e7eb; }
+    .top-title { font-size: 15px; font-weight: 700; color: #111827; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .emp-pill { background: #eff6ff; color: #1d4ed8; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 12px; white-space: nowrap; flex-shrink: 0; }
+
+    .main-wrap { padding: 14px 16px; max-width: 480px; margin: 0 auto; }
+
+    /* 仿 mOA 首次/末次打卡白卡 */
+    .punch-summary-card { background: #fff; border-radius: 12px; padding: 4px 18px; box-shadow: 0 1px 4px rgba(0,0,0,0.05); margin-bottom: 18px; }
+    .summary-row { display: flex; justify-content: space-between; align-items: center; padding: 13px 0; }
+    .summary-row:first-child { border-bottom: 1px solid #93c5fd; }
+    .summary-left { display: flex; align-items: center; gap: 14px; }
+    .clock-icon { width: 28px; height: 28px; border-radius: 50%; background: #5c7cfa; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; flex-shrink: 0; }
+    .label-en { font-size: 13px; color: #9ca3af; line-height: 1.2; }
+    .label-zh { font-size: 16px; font-weight: 600; color: #374151; margin-top: 2px; }
+    .summary-time { font-size: 24px; font-weight: 700; color: #0284c7; letter-spacing: 0.5px; }
+    .summary-time.empty { color: #cbd5e1; font-weight: 500; }
+
+    /* 中央日期與超大電子鐘 */
+    .clock-section { padding: 4px 6px 14px 6px; }
+    .date-week-row { display: flex; justify-content: space-between; align-items: center; font-size: 20px; font-weight: 500; color: #1f2937; margin-bottom: 6px; }
+    .big-clock { text-align: center; font-size: 56px; font-weight: 500; color: #111827; letter-spacing: 2px; line-height: 1.15; margin: 4px 0 8px 0; font-variant-numeric: tabular-nums; }
+    .big-clock-sec { font-size: 26px; color: #6b7280; font-weight: 400; margin-left: 3px; }
+
+    /* 狀態訊息區（仿截圖中段分隔線與置中狀態文字） */
+    .status-panel { border-top: 1px solid #e5e7eb; padding: 12px 10px; margin-bottom: 12px; text-align: center; font-size: 14px; line-height: 1.5; border-radius: 8px; }
+    .status-loading { color: #4b5563; background: transparent; }
+    .status-ok { color: #15803d; background: #f0fdf4; border: 1px solid #bbf7d0; }
+    .status-test { color: #c2410c; background: #fff7ed; border: 1px solid #fed7aa; }
+    .status-cooldown { color: #6b21a8; background: #faf5ff; border: 1px solid #e9d5ff; }
+    .status-error { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; }
+    .status-done { color: #0369a1; background: #f0f9ff; border: 1px solid #bae6fd; text-align: left; padding: 10px 14px; }
+
+    /* 仿 mOA 藍色主按鈕 + 三顆打卡按鈕 */
+    .btn-relocate { width: 100%; padding: 11px; background: #0284c7; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer; margin-bottom: 10px; box-shadow: 0 2px 4px rgba(2, 132, 199, 0.25); }
+    .btn-relocate:active { background: #0369a1; transform: scale(0.99); }
 
     .btn-group { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .btn-punch { width: 100%; padding: 11px 4px; border: none; border-radius: 10px; font-size: 15px; font-weight: bold; color: #fff; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.12); }
-    .btn-punch:active { transform: scale(0.97); }
-    .btn-punch:disabled { background: #bdbdbd !important; box-shadow: none; cursor: not-allowed; opacity: 0.7; }
-    .btn-general { background: #06c755; }
-    .btn-in { background: #1976d2; }
-    .btn-out { background: #f57c00; }
-    
-    .coords-footer { text-align: center; font-size: 11px; color: #888; margin-top: 10px; }
+    .btn-punch { width: 100%; padding: 12px 4px; border: none; border-radius: 8px; font-size: 15px; font-weight: 700; color: #fff; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.12); }
+    .btn-punch:active { transform: scale(0.98); }
+    .btn-punch:disabled { background: #cbd5e1 !important; color: #64748b; box-shadow: none; cursor: not-allowed; }
+    .btn-general { background: #10b981; }
+    .btn-in { background: #2563eb; }
+    .btn-out { background: #f59e0b; }
+
+    .coords-footer { text-align: center; font-size: 11px; color: #9ca3af; margin-top: 10px; }
   </style>
 </head>
 <body>
 
-<div class="container">
-  <div class="card">
-    <div class="header">
-      <h2 id="companyTitle">📍 GPS 行動打卡</h2>
-      <div id="empDisplay" class="emp-badge">驗證中...</div>
+  <!-- 頂部公司名稱與員工資訊 -->
+  <div class="top-bar">
+    <div id="companyTitle" class="top-title">📍 GPS打卡</div>
+    <div id="empDisplay" class="emp-pill">驗證中...</div>
+  </div>
+
+  <div class="main-wrap">
+    <!-- 仿 mOA 首次/末次打卡時間白卡 -->
+    <div class="punch-summary-card">
+      <div class="summary-row">
+        <div class="summary-left">
+          <div class="clock-icon">🕒</div>
+          <div>
+            <div class="label-en">First time</div>
+            <div class="label-zh">首次打卡</div>
+          </div>
+        </div>
+        <div id="firstTimeVal" class="summary-time empty">--:--</div>
+      </div>
+      <div class="summary-row">
+        <div class="summary-left">
+          <div class="clock-icon">🕒</div>
+          <div>
+            <div class="label-en">Last time</div>
+            <div class="label-zh">末次打卡</div>
+          </div>
+        </div>
+        <div id="lastTimeVal" class="summary-time empty">--:--</div>
+      </div>
     </div>
 
-    <div id="statusBox" class="status-box status-loading">
-      🛰️ 正在讀取系統參數與 GPS 定位...
+    <!-- 中央日期與超大即時電子鐘 -->
+    <div class="clock-section">
+      <div class="date-week-row">
+        <span id="dateDisplay">----/--/--</span>
+        <span id="weekDisplay">星期-</span>
+      </div>
+      <div class="big-clock">
+        <span id="clockHM">--:--</span><span id="clockSec" class="big-clock-sec">--</span>
+      </div>
     </div>
 
+    <!-- 定位與打卡狀態訊息區 -->
+    <div id="statusBox" class="status-panel status-loading">
+      正在定位，請稍後...
+    </div>
+
+    <!-- 仿 mOA 藍色重新定位按鈕 -->
+    <button class="btn-relocate" onclick="locateGPS(true)">重新定位</button>
+
+    <!-- 三顆打卡操作按鈕 -->
     <div class="btn-group">
       <button id="btnGeneral" class="btn-punch btn-general" disabled onclick="submitPunch('打卡')">✅ 打卡</button>
       <button id="btnIn" class="btn-punch btn-in" disabled onclick="submitPunch('打卡上班')">☀️ 上班</button>
@@ -65,16 +121,14 @@
 
     <div id="coordsFooter" class="coords-footer">座標偵測中...</div>
   </div>
-</div>
 
 <script>
-  // 從外部 config.js 讀取設定
   const LIFF_ID = (typeof APP_CONFIG !== 'undefined') ? APP_CONFIG.LIFF_ID : '';
   const GAS_API_URL = (typeof APP_CONFIG !== 'undefined') ? APP_CONFIG.GAS_API_URL : '';
 
   let currentUser = { userId: '', displayName: '', empTitle: '' };
   let currentCoords = { lat: null, lng: null, accuracy: null, distance: null, locationName: '' };
-  let sysConfig = { companyName: 'GPS 行動打卡', locations: [], lockDistance: true, cooldownSec: 30 };
+  let sysConfig = { companyName: 'GPS打卡', locations: [], lockDistance: true, cooldownSec: 30 };
   
   let isEmployeeActive = false;
   let isInitLoaded = false;
@@ -83,7 +137,29 @@
   let cooldownEndTime = 0;
   let cooldownTimerId = null;
 
+  // 啟動即時大電子鐘（每秒跳動）
+  function startLiveClock() {
+    const weeks = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+    const tick = () => {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+
+      document.getElementById('dateDisplay').innerText = `${y}/${m}/${d}`;
+      document.getElementById('weekDisplay').innerText = weeks[now.getDay()];
+      document.getElementById('clockHM').innerText = `${hh}:${mm}`;
+      document.getElementById('clockSec').innerText = ss;
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
+
   window.onload = function() {
+    startLiveClock();
     if (!LIFF_ID || !GAS_API_URL || GAS_API_URL.includes('貼上你的')) {
       showError('尚未設定 config.js 中的 LIFF_ID 或 GAS_API_URL。');
       return;
@@ -96,6 +172,25 @@
     if (!cooldownEndTime) return 0;
     const diff = Math.ceil((cooldownEndTime - Date.now()) / 1000);
     return diff > 0 ? diff : 0;
+  }
+
+  function updateSummaryCard(firstTime, lastTime) {
+    const fEl = document.getElementById('firstTimeVal');
+    const lEl = document.getElementById('lastTimeVal');
+    if (firstTime && firstTime !== '--:--') {
+      fEl.innerText = firstTime;
+      fEl.classList.remove('empty');
+    } else {
+      fEl.innerText = '--:--';
+      fEl.classList.add('empty');
+    }
+    if (lastTime && lastTime !== '--:--') {
+      lEl.innerText = lastTime;
+      lEl.classList.remove('empty');
+    } else {
+      lEl.innerText = '--:--';
+      lEl.classList.add('empty');
+    }
   }
 
   async function initSystem() {
@@ -122,6 +217,10 @@
 
       sysConfig = Object.assign({ cooldownSec: 30 }, data.config);
       document.getElementById('companyTitle').innerText = `📍 ${sysConfig.companyName}`;
+
+      if (data.todaySummary) {
+        updateSummaryCard(data.todaySummary.firstTime, data.todaySummary.lastTime);
+      }
 
       const info = data.empInfo;
       currentUser.empTitle = info.empTitle;
@@ -153,8 +252,8 @@
     const rem = getRemainingSeconds();
     if (rem <= 0) {
       const statusBox = document.getElementById('statusBox');
-      statusBox.className = 'status-box status-loading';
-      statusBox.innerHTML = '🛰️ 正在更新 GPS 定位...';
+      statusBox.className = 'status-panel status-loading';
+      statusBox.innerHTML = '正在定位，請稍後...';
     } else {
       document.getElementById('coordsFooter').innerText = '🛰️ 正在背景更新 GPS 座標...';
     }
@@ -223,38 +322,14 @@
     const inRange = (nearest.distance <= nearest.maxDist);
 
     if (inRange) {
-      statusBox.className = 'status-box status-ok';
-      statusBox.innerHTML = `
-        <div class="status-row">
-          <div>
-            ✅ <strong>可正常打卡（${nearest.name}）</strong>
-            <span class="distance-highlight">距離：${nearest.distance}m（上限 ${nearest.maxDist}m）</span>
-          </div>
-          <button class="btn-refresh" onclick="locateGPS(true)">🔄 更新定位</button>
-        </div>
-      `;
+      statusBox.className = 'status-panel status-ok';
+      statusBox.innerHTML = `✅ 已進入打卡範圍（<strong>${nearest.name}</strong>）<br>目前距離 <strong>${nearest.distance} 公尺</strong>（上限 ${nearest.maxDist}m）`;
     } else if (!sysConfig.lockDistance) {
-      statusBox.className = 'status-box status-test';
-      statusBox.innerHTML = `
-        <div class="status-row">
-          <div>
-            🧪 <strong>測試模式：不限距離可隨時打卡</strong>
-            <span class="distance-highlight">距 ${nearest.name}：${nearest.distance}m（正式上限 ${nearest.maxDist}m）</span>
-          </div>
-          <button class="btn-refresh" onclick="locateGPS(true)">🔄 更新定位</button>
-        </div>
-      `;
+      statusBox.className = 'status-panel status-test';
+      statusBox.innerHTML = `🧪 <strong>測試模式：不限距離可隨時打卡</strong><br>距 ${nearest.name} <strong>${nearest.distance} 公尺</strong>（正式上限 ${nearest.maxDist}m）`;
     } else {
-      statusBox.className = 'status-box status-error';
-      statusBox.innerHTML = `
-        <div class="status-row">
-          <div>
-            ❌ <strong>超出打卡範圍（${nearest.name}）</strong>
-            <span class="distance-highlight">距離：${nearest.distance}m（上限 ${nearest.maxDist}m）</span>
-          </div>
-          <button class="btn-refresh" onclick="locateGPS(true)">🔄 更新定位</button>
-        </div>
-      `;
+      statusBox.className = 'status-panel status-error';
+      statusBox.innerHTML = `❌ 超出打卡範圍（<strong>${nearest.name}</strong>）<br>目前距離 <strong>${nearest.distance} 公尺</strong>（上限 ${nearest.maxDist}m）`;
     }
     updateButtonState();
   }
@@ -274,16 +349,8 @@
           cdEl.innerText = `⏳ 防重複打卡鎖定中，${rem} 秒後可再次打卡`;
         }
       } else {
-        statusBox.className = 'status-box status-cooldown';
-        statusBox.innerHTML = `
-          <div class="status-row">
-            <div>
-              ⏳ <strong>重複打卡限制中</strong>
-              <span class="distance-highlight">請等待 <span style="font-size:18px; color:#d84315;">${rem}</span> 秒後自動解鎖</span>
-            </div>
-            <button class="btn-refresh" onclick="locateGPS(true)">🔄 更新定位</button>
-          </div>
-        `;
+        statusBox.className = 'status-panel status-cooldown';
+        statusBox.innerHTML = `⏳ <strong>重複打卡限制中</strong><br>請等待 <strong style="font-size:18px; color:#d84315;">${rem}</strong> 秒後自動解鎖`;
       }
       updateButtonState();
     };
@@ -300,7 +367,7 @@
         if (isAfterPunch) {
           const cdEl = document.getElementById('cooldownText');
           if (cdEl) {
-            cdEl.style.color = '#1b5e20';
+            cdEl.style.color = '#15803d';
             cdEl.innerText = '✅ 冷卻結束，可進行下一筆打卡';
           }
           if (isGpsReady) computeLocationAllowed();
@@ -332,7 +399,7 @@
     document.getElementById('btnOut').disabled = true;
 
     const statusBox = document.getElementById('statusBox');
-    statusBox.className = 'status-box status-loading';
+    statusBox.className = 'status-panel status-loading';
     statusBox.innerHTML = `⏳ 正在傳送「${punchType}」紀錄...`;
 
     try {
@@ -353,19 +420,19 @@
 
       const res = await response.json();
       if (res.success) {
+        if (res.firstTime) {
+          updateSummaryCard(res.firstTime, res.lastTime);
+        }
         const cdSec = (res.cooldownSec !== undefined) ? Number(res.cooldownSec) : Number(sysConfig.cooldownSec || 0);
         const testTag = res.isTestBypass ? ' (測試免限距)' : '';
 
-        statusBox.className = 'status-box status-done';
+        statusBox.className = 'status-panel status-done';
         statusBox.innerHTML = `
-          <div class="status-row" style="margin-bottom:4px;">
-            <strong style="font-size:15px;">🎉 ${punchType}成功！${testTag}</strong>
-            <button class="btn-refresh" onclick="locateGPS(true)">🔄 再次定位</button>
-          </div>
+          <div style="font-size:15px; font-weight:700; margin-bottom:4px;">🎉 ${punchType}成功！${testTag}</div>
           <div>• 打卡人：${res.empTitle}</div>
           <div>• 據點/距離：${res.locationName || currentCoords.locationName}（${res.distance} 公尺）</div>
           <div>• 時間：${res.timeStr}</div>
-          ${cdSec > 0 ? '<div id="cooldownText" class="cooldown-bar"></div>' : ''}
+          ${cdSec > 0 ? '<div id="cooldownText" style="margin-top:6px; padding-top:6px; border-top:1px dashed #7dd3fc; font-weight:700; color:#c2410c;"></div>' : ''}
         `;
 
         if (cdSec > 0) {
@@ -385,13 +452,8 @@
 
   function showError(htmlMsg) {
     const statusBox = document.getElementById('statusBox');
-    statusBox.className = 'status-box status-error';
-    statusBox.innerHTML = `
-      <div class="status-row">
-        <div>❌ ${htmlMsg}</div>
-        <button class="btn-refresh" onclick="locateGPS(true)">🔄 更新定位</button>
-      </div>
-    `;
+    statusBox.className = 'status-panel status-error';
+    statusBox.innerHTML = `❌ ${htmlMsg}`;
   }
 
   function calcDistance(lat1, lon1, lat2, lon2) {
